@@ -48,9 +48,14 @@ public class LPCGameTest {
 
     private static void writeConfig(java.util.function.Consumer<JsonObject> mutator) {
         try {
-            JsonObject json = Files.exists(CONFIG)
-                    ? JsonParser.parseString(Files.readString(CONFIG)).getAsJsonObject()
-                    : new JsonObject();
+            JsonObject json = new JsonObject();
+            if (Files.exists(CONFIG)) {
+                try {
+                    json = JsonParser.parseString(Files.readString(CONFIG)).getAsJsonObject();
+                } catch (RuntimeException leftover) {
+                    // a previous aborted run may have left the broken file from the failed-reload step
+                }
+            }
             mutator.accept(json);
             Files.writeString(CONFIG, json.toString());
         } catch (Exception e) {
