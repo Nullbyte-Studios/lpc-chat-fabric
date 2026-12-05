@@ -4,11 +4,6 @@ import net.kyori.adventure.text.Component;
 
 /**
  * Outcome of moderating a single chat message.
- * <ul>
- *   <li>{@code ALLOW}  — let the message through unchanged.</li>
- *   <li>{@code BLOCK}  — cancel the message; {@link #notice()} is shown to the sender.</li>
- *   <li>{@code TRANSFORM} — continue with {@link #text()} substituted for the raw message.</li>
- * </ul>
  */
 public final class ModResult {
 
@@ -46,12 +41,10 @@ public final class ModResult {
         return action == Action.BLOCK;
     }
 
-    /** The cleaned message for {@code TRANSFORM}, otherwise {@code null}. */
     public String text() {
         return text;
     }
 
-    /** The notice to show the sender for {@code BLOCK}, otherwise {@code null}. */
     public Component notice() {
         return notice;
     }

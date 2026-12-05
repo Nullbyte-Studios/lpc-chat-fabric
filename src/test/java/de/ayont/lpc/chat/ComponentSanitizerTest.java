@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,9 +64,8 @@ class ComponentSanitizerTest {
     void keepsCosmetic() {
         Component in = MiniMessage.miniMessage().deserialize("<red><bold>hi</bold></red>");
         Component out = ComponentSanitizer.stripInteractive(in);
-        // colour + decoration must survive — only interactive events are stripped
-        boolean hasRedOrBold = hasColor(out, NamedTextColor.RED) || hasDecoration(out);
-        assertTrue(hasRedOrBold, "cosmetic styling must be preserved");
+        assertTrue(hasColor(out, NamedTextColor.RED), "color must be preserved");
+        assertTrue(hasBold(out), "bold decoration must be preserved");
         assertFalse(hasInteractive(out));
     }
 
@@ -96,12 +97,12 @@ class ComponentSanitizerTest {
         return false;
     }
 
-    private static boolean hasDecoration(Component c) {
-        if (c.style().decorations().values().stream().anyMatch(Boolean.TRUE::equals)) {
+    private static boolean hasBold(Component c) {
+        if (c.style().decoration(TextDecoration.BOLD) == TextDecoration.State.TRUE) {
             return true;
         }
         for (Component child : c.children()) {
-            if (hasDecoration(child)) {
+            if (hasBold(child)) {
                 return true;
             }
         }
@@ -115,7 +116,7 @@ class ComponentSanitizerTest {
     }
 
     private static void appendPlain(Component c, StringBuilder sb) {
-        if (c instanceof net.kyori.adventure.text.TextComponent tc) {
+        if (c instanceof TextComponent tc) {
             sb.append(tc.content());
         }
         for (Component child : c.children()) {

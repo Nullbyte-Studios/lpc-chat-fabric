@@ -1,53 +1,49 @@
 package de.ayont.lpc.chat;
 
-import de.ayont.lpc.LPC;
 import net.kyori.adventure.text.Component;
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Replaces admin-configured text shortcuts (e.g. {@code :heart:}) in a player's already-safe
- * message component with literal replacement text/glyphs. Because the replacement table is entirely
- * server-defined and substitution runs via {@link Component#replaceText}, players can only trigger
- * keys the admin configured and can never inject MiniMessage tags or placeholders.
+ * Replaces admin-configured text shortcuts (e.g. {@code :heart:}) in an already-safe message
+ * component with literal replacement glyphs.
  */
 public final class EmojiReplacer {
 
-    private final LPC plugin;
     private volatile boolean enabled;
     private volatile boolean requirePermission;
-    private volatile Map<String, String> replacements = Map.of();
+    private volatile Map<String, String> replacements;
 
-    public EmojiReplacer(LPC plugin) {
-        this.plugin = plugin;
-        reload();
+    public EmojiReplacer(boolean enabled, boolean requirePermission, Map<String, String> replacements) {
+        update(enabled, requirePermission, replacements);
     }
 
-    public void reload() {
-        this.enabled = plugin.getConfig().getBoolean("emoji.enabled", true);
-        this.requirePermission = plugin.getConfig().getBoolean("emoji.require-permission", false);
+    /** Updates the snapshotted configuration state. */
+    public void update(boolean enabled, boolean requirePermission, Map<String, String> rawReplacements) {
+        this.enabled = enabled;
+        this.requirePermission = requirePermission;
         Map<String, String> map = new LinkedHashMap<>();
-        ConfigurationSection section = plugin.getConfig().getConfigurationSection("emoji.replacements");
-        if (section != null) {
-            for (String key : section.getKeys(false)) {
-                String value = section.getString(key);
-                if (value != null && !key.isEmpty()) {
-                    map.put(key, value);
+        if (rawReplacements != null) {
+            for (Map.Entry<String, String> entry : rawReplacements.entrySet()) {
+                if (entry.getKey() != null && !entry.getKey().isEmpty() && entry.getValue() != null) {
+                    map.put(entry.getKey(), entry.getValue());
                 }
             }
         }
         this.replacements = Map.copyOf(map);
     }
 
-    /** Applies emoji replacement to the message if enabled and permitted. */
-    public Component apply(Player source, Component message) {
+    public boolean isRequirePermission() {
+        return requirePermission;
+    }
+
+    /** Applies emoji replacement to {@code message} if enabled and permitted. */
+    public Component apply(Component message, boolean hasPermission) {
         if (!enabled || replacements.isEmpty()) {
             return message;
         }
-        if (requirePermission && !source.hasPermission("lpc.emoji")) {
+        if (requirePermission && !hasPermission) {
             return message;
         }
         return replace(message, replacements);
@@ -59,6 +55,9 @@ public final class EmojiReplacer {
         for (Map.Entry<String, String> entry : replacements.entrySet()) {
             String key = entry.getKey();
             String value = entry.getValue();
+            if (key == null || key.isEmpty() || value == null) {
+                continue;
+            }
             out = out.replaceText(builder -> builder.matchLiteral(key).replacement(value));
         }
         return out;

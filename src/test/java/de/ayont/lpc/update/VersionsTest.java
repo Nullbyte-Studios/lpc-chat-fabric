@@ -39,6 +39,14 @@ class VersionsTest {
     }
 
     @Test
+    @DisplayName("compares Fabric port build suffixes while ignoring +mc metadata")
+    void isNewer_fabricVersionFormat() {
+        assertTrue(Versions.isNewer("4.4.0-fabric.2+26.3", "4.4.0-fabric.1+26.3"));
+        assertFalse(Versions.isNewer("4.4.0-fabric.1+26.3", "4.4.0-fabric.1+1.21.1"));
+        assertTrue(Versions.isNewer("4.4.1-fabric.1+1.21.1", "4.4.0-fabric.2+26.3"));
+    }
+
+    @Test
     @DisplayName("treats missing trailing components as zero")
     void isNewer_differingLength_padsWithZero() {
         assertFalse(Versions.isNewer("4.0.0", "4.0"));

@@ -2,125 +2,126 @@ package de.ayont.lpc;
 
 import de.ayont.lpc.chat.ChatFormatService;
 import de.ayont.lpc.chat.EmojiReplacer;
-import de.ayont.lpc.chat.ItemPlaceholder;
+import de.ayont.lpc.chat.LuckPermsMetaProvider;
 import de.ayont.lpc.chat.MentionService;
+import de.ayont.lpc.chat.MetaProvider;
+import de.ayont.lpc.chat.MetaSnapshot;
 import de.ayont.lpc.chat.UrlLinkifier;
 import de.ayont.lpc.commands.LPCCommand;
-import de.ayont.lpc.listener.AsyncChatListener;
-import de.ayont.lpc.listener.ConnectionListener;
-import de.ayont.lpc.listener.SpigotChatListener;
+import de.ayont.lpc.config.LpcConfig;
+import de.ayont.lpc.listener.ChatListener;
 import de.ayont.lpc.moderation.ModerationService;
 import de.ayont.lpc.moderation.MuteService;
-import de.ayont.lpc.scheduler.Scheduler;
-import de.ayont.lpc.scheduler.Schedulers;
 import de.ayont.lpc.update.UpdateChecker;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import org.bukkit.command.CommandSender;
-import org.bukkit.command.PluginCommand;
-import org.bukkit.entity.Player;
-import org.bukkit.plugin.PluginManager;
-import org.bukkit.plugin.java.JavaPlugin;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.server.MinecraftServer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-public final class LPC extends JavaPlugin {
+import java.nio.file.Path;
 
-    private static final LegacyComponentSerializer LEGACY_SERIALIZER = LegacyComponentSerializer.builder()
-            .character('§')
-            .hexColors()
-            .useUnusualXRepeatedCharacterHexFormat()
-            .build();
+/**
+ * Main Fabric entrypoint for LPC (LuckPerms Chat Formatter).
+ */
+public final class LPC implements ModInitializer {
 
-    private boolean paper;
-    private boolean folia;
-    private Scheduler scheduler;
+    public static final String MOD_ID = "lpc";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    private static LPC instance;
+
+    private Path configFile;
+    private volatile LpcConfig config;
     private ChatFormatService chatFormatService;
     private MuteService muteService;
     private ModerationService moderationService;
     private EmojiReplacer emojiReplacer;
     private UrlLinkifier urlLinkifier;
     private MentionService mentionService;
+    private MetaProvider metaProvider = player -> MetaSnapshot.EMPTY;
 
-    public static LegacyComponentSerializer getLegacySerializer() {
-        return LEGACY_SERIALIZER;
+    public static LPC getInstance() {
+        return instance;
     }
 
     @Override
-    public void onEnable() {
-        saveDefaultConfig();
-        this.paper = detectPaper();
-        this.folia = detectFolia();
-        this.scheduler = Schedulers.create(this);
-        this.chatFormatService = new ChatFormatService(this);
-        this.muteService = new MuteService(this);
-        this.moderationService = new ModerationService(this, muteService);
-        this.emojiReplacer = new EmojiReplacer(this);
-        this.urlLinkifier = new UrlLinkifier(this);
-        this.mentionService = new MentionService(this);
-        registerCommand();
-        registerListeners();
-        startUpdateChecker();
-        logRuntimePlatform();
+    public void onInitialize() {
+        instance = this;
+        this.configFile = FabricLoader.getInstance().getConfigDir().resolve("lpc.json");
+        this.config = LpcConfig.load(configFile);
+        this.chatFormatService = new ChatFormatService(config);
+        this.muteService = new MuteService(config);
+        this.moderationService = new ModerationService(config, muteService);
+        this.emojiReplacer = new EmojiReplacer(
+                config.emojiEnabled(), config.emojiRequirePermission(), config.emojiReplacements());
+        this.urlLinkifier = new UrlLinkifier(
+                config.linkUrlsEnabled(), config.linkStyle(), config.linkHoverText(),
+                config.linkAllowedSchemes(), config.linkMaxLength());
+        this.mentionService = new MentionService(
+                config.mentionsEnabled(), config.mentionsRequireAtSymbol(), config.mentionsHighlightFormat(),
+                config.mentionsMaxPerMessage(), config.mentionsActionBarText(), config.mentionsPingSound(),
+                config.mentionsPingVolume(), config.mentionsPingPitch());
+
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                LPCCommand.register(dispatcher, this));
+        ChatListener.register(this);
+
+        UpdateChecker updateChecker = new UpdateChecker();
+        updateChecker.register(this);
+
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> onServerStarted(server, updateChecker));
     }
 
-    /** Logs the detected server + Java version — the single universal jar runs on many, so make
-     *  the actual runtime platform visible for support. */
-    private void logRuntimePlatform() {
-        getLogger().info("Running on " + getServer().getName() + " (API " + getServer().getBukkitVersion()
-                + ") on Java " + System.getProperty("java.version")
-                + (paper ? " [Paper/Adventure chat]" : " [Spigot/legacy chat]")
-                + (folia ? " [Folia]" : ""));
-    }
-
-    /**
-     * Tells a player why their {@code [item]} did not resolve, when {@code use-item-placeholder} is
-     * enabled but they lack the {@code lpc.itemplaceholder} permission. Called once per chat message
-     * (not per viewer), so it never spams.
-     */
-    public void maybeItemPlaceholderHint(Player player, String message) {
-        if (!getConfig().getBoolean("use-item-placeholder", false)) {
-            return;
+    private void onServerStarted(MinecraftServer server, UpdateChecker updateChecker) {
+        if (config.updateChecker()) {
+            updateChecker.checkAsync();
         }
-        if (player.hasPermission("lpc.itemplaceholder")) {
-            return;
+        if (FabricLoader.getInstance().isModLoaded("luckperms")) {
+            try {
+                this.metaProvider = new LuckPermsMetaProvider();
+                LOGGER.info("LuckPerms detected — group, track, prefix/suffix, and meta formatting enabled.");
+            } catch (Throwable ex) {
+                LOGGER.warn("LuckPerms mod is loaded but API is unavailable: {}", ex.getMessage());
+            }
+        } else {
+            LOGGER.warn("LuckPerms not found — using default group and empty prefix/suffix metadata.");
         }
-        if (!ItemPlaceholder.containsToken(message)) {
-            return;
-        }
-        send(player, MiniMessage.miniMessage().deserialize(
-                "<dark_gray>[<gradient:#B754F4:#FC00FF>LPC</gradient>] <yellow>Ask an admin for the "
-                        + "<white>lpc.itemplaceholder</white> permission to use <white>[item]</white> in chat."));
+        LOGGER.info("LPC Fabric initialized on Minecraft {} (Java {}).",
+                server.getServerVersion(), System.getProperty("java.version"));
     }
 
-    public boolean isPaper() {
-        return paper;
+    /** Re-reads {@code config/lpc.json} and updates all services. */
+    public synchronized void reloadAll() {
+        LpcConfig fresh = LpcConfig.load(configFile);
+        this.config = fresh;
+        chatFormatService.reload(fresh);
+        muteService.reload(fresh);
+        moderationService.reload(fresh);
+        emojiReplacer.update(fresh.emojiEnabled(), fresh.emojiRequirePermission(), fresh.emojiReplacements());
+        urlLinkifier.update(fresh.linkUrlsEnabled(), fresh.linkStyle(), fresh.linkHoverText(),
+                fresh.linkAllowedSchemes(), fresh.linkMaxLength());
+        mentionService.update(fresh.mentionsEnabled(), fresh.mentionsRequireAtSymbol(), fresh.mentionsHighlightFormat(),
+                fresh.mentionsMaxPerMessage(), fresh.mentionsActionBarText(), fresh.mentionsPingSound(),
+                fresh.mentionsPingVolume(), fresh.mentionsPingPitch());
     }
 
-    public boolean isFolia() {
-        return folia;
-    }
-
-    public Scheduler getScheduler() {
-        return scheduler;
-    }
-
-    @Override
-    public void onDisable() {
-        if (scheduler != null) {
-            scheduler.cancelAll();
-        }
+    public LpcConfig getConfig() {
+        return config;
     }
 
     public ChatFormatService getChatFormatService() {
         return chatFormatService;
     }
 
-    public ModerationService getModerationService() {
-        return moderationService;
-    }
-
     public MuteService getMuteService() {
         return muteService;
+    }
+
+    public ModerationService getModerationService() {
+        return moderationService;
     }
 
     public EmojiReplacer getEmojiReplacer() {
@@ -135,89 +136,11 @@ public final class LPC extends JavaPlugin {
         return mentionService;
     }
 
-    /** Re-reads config-derived state for every service. Call after {@code reloadConfig()}. */
-    public void reloadServices() {
-        chatFormatService.reload();
-        muteService.reload();
-        moderationService.reload();
-        emojiReplacer.reload();
-        urlLinkifier.reload();
-        mentionService.reload();
+    public MetaProvider getMetaProvider() {
+        return metaProvider;
     }
 
-    /** @return whether chat formatting is disabled in the given world. */
-    public boolean isDisabledWorld(String worldName) {
-        for (String world : getConfig().getStringList("disabled-worlds")) {
-            if (world.equalsIgnoreCase(worldName)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Resolves a player's display name as a component on either platform. */
-    @SuppressWarnings("deprecation") // getDisplayName() is the Spigot fallback
-    public Component displayNameOf(Player player) {
-        return paper ? player.displayName() : LEGACY_SERIALIZER.deserialize(player.getDisplayName());
-    }
-
-    /** Sends a component to a sender, falling back to legacy text on Spigot. */
-    public void send(CommandSender target, Component component) {
-        if (paper) {
-            target.sendMessage(component);
-        } else {
-            target.sendMessage(LEGACY_SERIALIZER.serialize(component));
-        }
-    }
-
-    private void registerCommand() {
-        PluginCommand command = getCommand("lpc");
-        if (command == null) {
-            getLogger().warning("Command 'lpc' is missing from plugin.yml; commands are unavailable.");
-            return;
-        }
-        LPCCommand executor = new LPCCommand(this);
-        command.setExecutor(executor);
-        command.setTabCompleter(executor);
-    }
-
-    private void registerListeners() {
-        PluginManager pluginManager = getServer().getPluginManager();
-        if (paper) {
-            pluginManager.registerEvents(new AsyncChatListener(this), this);
-        } else {
-            pluginManager.registerEvents(new SpigotChatListener(this), this);
-        }
-        pluginManager.registerEvents(new ConnectionListener(this), this);
-    }
-
-    private void startUpdateChecker() {
-        if (!getConfig().getBoolean("update-checker", true)) {
-            return;
-        }
-        UpdateChecker updateChecker = new UpdateChecker(this);
-        getServer().getPluginManager().registerEvents(updateChecker, this);
-        updateChecker.checkAsync();
-    }
-
-    private boolean detectPaper() {
-        try {
-            Class.forName("io.papermc.paper.event.player.AsyncChatEvent");
-            getLogger().info("Paper API detected — using Adventure chat rendering.");
-            return true;
-        } catch (ClassNotFoundException notPaper) {
-            getLogger().info("Spigot API detected — using legacy chat rendering.");
-            return false;
-        }
-    }
-
-    private boolean detectFolia() {
-        try {
-            Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
-            getLogger().info("Folia detected — using regionized scheduling.");
-            return true;
-        } catch (ClassNotFoundException notFolia) {
-            return false;
-        }
+    public void setMetaProvider(MetaProvider metaProvider) {
+        this.metaProvider = metaProvider == null ? player -> MetaSnapshot.EMPTY : metaProvider;
     }
 }

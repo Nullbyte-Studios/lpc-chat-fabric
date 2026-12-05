@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "de.ayont.lpc.test.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ServerPlayerCaptureMixin",
+    "ServerPacketCaptureMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -6,15 +6,12 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Single source of truth for the legacy color/format code ({@code &a}, {@code §a}) to
- * MiniMessage tag mapping. Previously this table was copy-pasted across three classes.
+ * Converts legacy Minecraft color/format codes ({@code &a}, {@code §a}) to MiniMessage tags.
  */
 public final class LegacyColors {
 
-    /** Immutable, ordered legacy code -> MiniMessage tag mapping (lowercase codes). */
     public static final Map<String, String> LEGACY_TO_MINIMESSAGE;
 
-    /** Matches a legacy code character (any case) following an ampersand. */
     private static final Pattern LEGACY_CODE = Pattern.compile("&([0-9A-Fa-fK-ORk-or])");
 
     static {
@@ -48,19 +45,13 @@ public final class LegacyColors {
     }
 
     /**
-     * Converts legacy color/format codes (using either {@code &} or {@code §}, any case) within the
-     * given text to their MiniMessage tag equivalents. Returns the input unchanged when {@code null}
-     * or empty.
-     *
-     * @param input raw text potentially containing legacy codes
-     * @return text with legacy codes rewritten as MiniMessage tags
+     * Converts legacy color/format codes ({@code &} or {@code §}, any case) to MiniMessage tags.
      */
     public static String toMiniMessage(String input) {
         if (input == null || input.isEmpty()) {
             return input;
         }
         String out = input.replace('§', '&');
-        // Normalise the case of code characters (e.g. &A -> &a) so uppercase codes are also converted.
         out = LEGACY_CODE.matcher(out).replaceAll(match -> "&" + match.group(1).toLowerCase(Locale.ROOT));
         for (Map.Entry<String, String> entry : LEGACY_TO_MINIMESSAGE.entrySet()) {
             out = out.replace(entry.getKey(), entry.getValue());

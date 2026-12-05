@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "${id}",
+  "version": "${version}",
+  "name": "${name}",
+  "description": "Flexible MiniMessage chat formatter for LuckPerms. Fabric port of LPC.",
+  "authors": ["Ayont", "Veylor-Development"],
+  "contributors": ["Nullbyte Studios (Fabric port)"],
+  "contact": {
+    "homepage": "https://github.com/Nullbyte-Studios/lpc-chat-fabric",
+    "sources": "https://github.com/Nullbyte-Studios/lpc-chat-fabric",
+    "issues": "https://github.com/Nullbyte-Studios/lpc-chat-fabric/issues"
+  },
+  "license": "MIT",
+  "icon": "assets/lpc/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["de.ayont.lpc.LPC"]
+  },
+  "mixins": [
+    "lpc.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=${loader}",
+    "minecraft": "${minecraft}",
+    "fabric-api": "*",
+    "fabric-permissions-api-v0": "*"
+  },
+  "recommends": {
+    "luckperms": "*"
+  }
+}

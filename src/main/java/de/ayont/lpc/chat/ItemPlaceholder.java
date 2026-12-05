@@ -1,19 +1,17 @@
 package de.ayont.lpc.chat;
 
-import de.ayont.lpc.LPC;
+import de.ayont.lpc.Compat;
+import de.ayont.lpc.config.LpcConfig;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextReplacementConfig;
-import org.bukkit.Material;
-import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.regex.Pattern;
 
 /**
- * Replaces the {@code [item]} token in a rendered chat line with the item the player is holding.
- * On Paper the item is shown with a hover tooltip; the {@code withHover} flag lets the legacy
- * Spigot path skip the hover (which cannot survive legacy serialization).
+ * Replaces {@code [item]} in a rendered chat line with the player's held item and hover tooltip.
  */
 public final class ItemPlaceholder {
 
@@ -22,60 +20,29 @@ public final class ItemPlaceholder {
     private ItemPlaceholder() {
     }
 
-    /** @return true if {@code text} contains the {@code [item]} token (case-insensitive). */
+    /** Returns true if {@code text} contains {@code [item]} (case-insensitive). */
     public static boolean containsToken(String text) {
         return text != null && ITEM_PATTERN.matcher(text).find();
     }
 
-    /**
-     * Applies the {@code [item]} replacement when enabled in config and permitted, otherwise
-     * returns the rendered component unchanged.
-     *
-     * @param plugin    the plugin (for config + platform detection + legacy serializer)
-     * @param player    the chatting player
-     * @param rendered  the already-rendered chat component
-     * @param withHover whether to attach the item hover tooltip (Paper only)
-     * @return the component with {@code [item]} resolved, or the original component
-     */
-    public static Component apply(LPC plugin, Player player, Component rendered, boolean withHover) {
-        if (!plugin.getConfig().getBoolean("use-item-placeholder", false)
-                || !player.hasPermission("lpc.itemplaceholder")) {
+    /** Replaces {@code [item]} with the held item name + {@code ShowItem} hover when enabled and permitted. */
+    public static Component apply(LpcConfig config, ServerPlayer player, Component rendered) {
+        if (!config.useItemPlaceholder() || !Compat.checkOp(player, "lpc.itemplaceholder")) {
+            return rendered;
+        }
+        ItemStack item = player.getMainHandItem();
+        if (item.isEmpty()) {
             return rendered;
         }
 
-        ItemStack item = player.getInventory().getItemInMainHand();
-        if (item.getType() == Material.AIR) {
-            return rendered;
-        }
-
-        Component display = displayName(plugin, item);
-        if (withHover) {
-            display = display.hoverEvent(item);
-        }
-        Component replacement = display;
+        MinecraftServer server = Compat.serverOf(player);
+        // Strip interactive events from custom anvil item names so crafted names cannot inject click/hover.
+        Component display = ComponentSanitizer.stripInteractive(Compat.toAdventure(server, item.getHoverName()))
+                .hoverEvent(Compat.itemHoverEvent(item));
 
         return rendered.replaceText(TextReplacementConfig.builder()
                 .match(ITEM_PATTERN)
-                .replacement(replacement)
+                .replacement(display)
                 .build());
-    }
-
-    @SuppressWarnings("deprecation") // getDisplayName() is the only option on legacy Spigot
-    private static Component displayName(LPC plugin, ItemStack item) {
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null && meta.hasDisplayName()) {
-            if (plugin.isPaper()) {
-                Component name = meta.displayName();
-                if (name != null) {
-                    // An item renamed via an anvil (or another plugin) is player-influenced input —
-                    // harden it so a crafted item name can never carry a click/hover/insertion event
-                    // into the [item] tooltip.
-                    return ComponentSanitizer.stripInteractive(name);
-                }
-            } else {
-                return LPC.getLegacySerializer().deserialize(meta.getDisplayName());
-            }
-        }
-        return Component.text(item.getType().toString().toLowerCase().replace("_", " "));
     }
 }

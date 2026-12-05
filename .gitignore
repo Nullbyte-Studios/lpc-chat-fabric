@@ -1,73 +1,34 @@
-#################
-## IDEA
-#################
-
-# User-specific stuff
-.idea/
-.idea_modules/
-*.iml
-
-# IntelliJ
+# gradle
+.gradle/
+build/
+versions/
 out/
+classes/
 
-target/
-
-#################
-## Eclipse
-#################
-
-*.pydevproject
-.project
-.metadata
-bin/
-tmp/
-*.tmp
-*.bak
-*.swp
-*~.nib
-local.properties
-.classpath
-.settings/
-.loadpath
-.apt_generated/
-.apt_generated_tests/
-
-# Avoid ignoring Maven wrapper jar file (.jar files are usually ignored)
-!/.mvn/wrapper/maven-wrapper.jar
-
-# External tool builders
-.externalToolBuilders/
-
-# Locally stored "Eclipse launch configurations"
+# eclipse
 *.launch
 
-# CDT-specific
-.cproject
+# idea
+.idea/
+*.iml
+*.ipr
+*.iws
 
-# PDT-specific
-.buildpath
+# vscode
+.settings/
+.vscode/
+bin/
+.classpath
+.project
 
-# Builder
-builder.xml
-build.xml
+# macos
+*.DS_Store
 
-#############
-## Windows detritus
-#############
+# fabric
+run/
 
-# Windows image file caches
-Thumbs.db
-ehthumbs.db
-
-# Folder config file
-Desktop.ini
-
-# Recycle Bin used on file shares
-$RECYCLE.BIN/
-
-# Mac crap
-.DS_Store
-REBASE.bat
-/.gradle/
-
-/build/*
+# java
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr

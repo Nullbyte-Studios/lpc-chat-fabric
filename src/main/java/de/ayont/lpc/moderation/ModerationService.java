@@ -1,32 +1,29 @@
 package de.ayont.lpc.moderation;
 
-import de.ayont.lpc.LPC;
+import de.ayont.lpc.config.LpcConfig;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
-import org.bukkit.entity.Player;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 
 /**
- * Gates chat messages on the async thread before rendering. Bundles mute, anti-spam cooldown,
- * repeat blocking, caps, profanity and anti-advert filters behind one {@link #process} call that
- * returns {@link ModResult} (ALLOW / BLOCK / TRANSFORM).
- *
- * <p>Operates only on pre-parse raw plaintext via {@link TextChecks}; it never builds a component
- * from player text or invokes the trusted MiniMessage parser / PlaceholderAPI on player content.
+ * Evaluates mute, anti-spam cooldown, repeat, caps, profanity, and anti-advert filters on raw
+ * plaintext chat messages.
  */
 public final class ModerationService {
 
     private record Recent(String normalized, long time) {
     }
 
-    private final LPC plugin;
     private final MuteService muteService;
+    private final LongSupplier clock;
     private final Map<UUID, Long> cooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, Recent> lastMessages = new ConcurrentHashMap<>();
 
@@ -55,55 +52,55 @@ public final class ModerationService {
     private volatile String advertMask;
     private volatile String advertMessage;
 
-    public ModerationService(LPC plugin, MuteService muteService) {
-        this.plugin = plugin;
+    public ModerationService(LpcConfig config, MuteService muteService) {
+        this(config, muteService, System::currentTimeMillis);
+    }
+
+    public ModerationService(LpcConfig config, MuteService muteService, LongSupplier clock) {
         this.muteService = muteService;
-        reload();
+        this.clock = clock;
+        reload(config);
     }
 
-    public void reload() {
-        var config = plugin.getConfig();
-        this.enabled = config.getBoolean("moderation.enabled", false);
+    /** Refreshes moderation settings from {@code config}. */
+    public void reload(LpcConfig config) {
+        this.enabled = config.moderationEnabled();
 
-        this.spamEnabled = config.getBoolean("anti-spam.enabled", true);
-        this.cooldownMillis = config.getLong("anti-spam.cooldown-millis", 1500);
-        this.spamMessage = config.getString("anti-spam.message", "<red>Please wait <yellow><seconds>s</yellow> before chatting again.");
+        this.spamEnabled = config.antiSpamEnabled();
+        this.cooldownMillis = config.antiSpamCooldownMillis();
+        this.spamMessage = config.antiSpamMessage();
 
-        this.repeatEnabled = config.getBoolean("repeat-filter.enabled", true);
-        this.repeatExpiryMillis = config.getLong("repeat-filter.expiry-millis", 30_000);
-        this.repeatMessage = config.getString("repeat-filter.message", "<red>Please don't repeat the same message.");
+        this.repeatEnabled = config.repeatFilterEnabled();
+        this.repeatExpiryMillis = config.repeatExpiryMillis();
+        this.repeatMessage = config.repeatMessage();
 
-        this.capsEnabled = config.getBoolean("caps-filter.enabled", true);
-        this.capsMinLength = config.getInt("caps-filter.min-length", 8);
-        this.capsMaxRatio = config.getDouble("caps-filter.max-uppercase-ratio", 0.7);
-        this.capsBlock = "BLOCK".equalsIgnoreCase(config.getString("caps-filter.action", "LOWERCASE"));
-        this.capsMessage = config.getString("caps-filter.message", "<red>Please don't shout.");
+        this.capsEnabled = config.capsEnabled();
+        this.capsMinLength = config.capsMinLength();
+        this.capsMaxRatio = config.capsMaxUppercaseRatio();
+        this.capsBlock = "BLOCK".equalsIgnoreCase(config.capsAction());
+        this.capsMessage = config.capsMessage();
 
-        this.profanityEnabled = config.getBoolean("profanity-filter.enabled", false);
-        this.profanityBlock = "BLOCK".equalsIgnoreCase(config.getString("profanity-filter.action", "MASK"));
-        this.profanityWords = List.copyOf(config.getStringList("profanity-filter.words"));
+        this.profanityEnabled = config.profanityEnabled();
+        this.profanityBlock = "BLOCK".equalsIgnoreCase(config.profanityAction());
+        this.profanityWords = config.profanityWords();
         this.profanityNormalized = this.profanityWords.stream().map(TextChecks::normalize).toList();
-        String maskChar = config.getString("profanity-filter.mask-char", "*");
+        String maskChar = config.profanityMaskChar();
         this.profanityMaskChar = maskChar.isEmpty() ? '*' : maskChar.charAt(0);
-        this.profanityMessage = config.getString("profanity-filter.message", "<red>Watch your language.");
+        this.profanityMessage = config.profanityMessage();
 
-        this.advertEnabled = config.getBoolean("anti-advert.enabled", false);
-        this.advertBlock = "BLOCK".equalsIgnoreCase(config.getString("anti-advert.action", "REDACT"));
-        this.advertDetectIp = config.getBoolean("anti-advert.detect-ip", true);
-        this.advertAllowlist = List.copyOf(config.getStringList("anti-advert.allowlist"));
-        this.advertMask = config.getString("anti-advert.mask", "[link removed]");
-        this.advertMessage = config.getString("anti-advert.message", "<red>Advertising is not allowed.");
+        this.advertEnabled = config.antiAdvertEnabled();
+        this.advertBlock = "BLOCK".equalsIgnoreCase(config.antiAdvertAction());
+        this.advertDetectIp = config.antiAdvertDetectIp();
+        this.advertAllowlist = config.antiAdvertAllowlist();
+        this.advertMask = config.antiAdvertMask();
+        this.advertMessage = config.antiAdvertMessage();
     }
 
-    /**
-     * Evaluates all filters against the raw message.
-     *
-     * @return BLOCK (cancel + notice), TRANSFORM (cleaned text) or ALLOW.
-     */
-    public ModResult process(Player player, String raw) {
-        long now = System.currentTimeMillis();
+    /** Evaluates all filters against {@code raw} for {@code playerId}. */
+    public ModResult process(UUID playerId, String raw, Predicate<String> hasPermission) {
+        long now = clock.getAsLong();
 
-        if (muteService.isMuted(player, now)) {
+        if (muteService.isMuted(playerId, hasPermission, now)) {
             return ModResult.block(muteService.notice());
         }
 
@@ -111,29 +108,27 @@ public final class ModerationService {
             return ModResult.allow();
         }
 
-        UUID id = player.getUniqueId();
-
-        if (spamEnabled && !player.hasPermission("lpc.bypass.spam")) {
-            Long last = cooldowns.get(id);
+        if (spamEnabled && !hasPermission.test("lpc.bypass.spam")) {
+            Long last = cooldowns.get(playerId);
             if (last != null && now - last < cooldownMillis) {
                 long secondsLeft = Math.max(1, (cooldownMillis - (now - last) + 999) / 1000);
                 return ModResult.block(notice(spamMessage, "seconds", Long.toString(secondsLeft)));
             }
-            cooldowns.put(id, now);
+            cooldowns.put(playerId, now);
         }
 
         String normalized = TextChecks.normalize(raw);
-        if (repeatEnabled && !player.hasPermission("lpc.bypass.repeat")) {
-            Recent recent = lastMessages.get(id);
+        if (repeatEnabled && !hasPermission.test("lpc.bypass.repeat")) {
+            Recent recent = lastMessages.get(playerId);
             if (recent != null && now - recent.time() < repeatExpiryMillis && recent.normalized().equals(normalized)) {
                 return ModResult.block(notice(repeatMessage));
             }
-            lastMessages.put(id, new Recent(normalized, now));
+            lastMessages.put(playerId, new Recent(normalized, now));
         }
 
         String text = raw;
 
-        if (capsEnabled && !player.hasPermission("lpc.bypass.caps")
+        if (capsEnabled && !hasPermission.test("lpc.bypass.caps")
                 && TextChecks.isShout(text, capsMinLength, capsMaxRatio)) {
             if (capsBlock) {
                 return ModResult.block(notice(capsMessage));
@@ -141,7 +136,7 @@ public final class ModerationService {
             text = text.toLowerCase(Locale.ROOT);
         }
 
-        if (profanityEnabled && !player.hasPermission("lpc.bypass.profanity")
+        if (profanityEnabled && !hasPermission.test("lpc.bypass.profanity")
                 && TextChecks.containsAny(TextChecks.normalize(text), profanityNormalized)) {
             if (profanityBlock) {
                 return ModResult.block(notice(profanityMessage));
@@ -149,7 +144,7 @@ public final class ModerationService {
             text = TextChecks.maskWords(text, profanityWords, profanityMaskChar);
         }
 
-        if (advertEnabled && !player.hasPermission("lpc.bypass.advert")
+        if (advertEnabled && !hasPermission.test("lpc.bypass.advert")
                 && TextChecks.containsAdvert(text, advertDetectIp, advertAllowlist)) {
             if (advertBlock) {
                 return ModResult.block(notice(advertMessage));

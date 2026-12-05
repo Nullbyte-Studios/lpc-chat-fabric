@@ -1,5 +1,6 @@
 package de.ayont.lpc.chat;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,6 +25,17 @@ class EmojiReplacerTest {
     @DisplayName("leaves text without shortcuts unchanged")
     void replace_noShortcut_unchanged() {
         Component out = EmojiReplacer.replace(Component.text("plain text"), Map.of(":heart:", "❤"));
-        assertTrue(MiniMessage.miniMessage().serialize(out).contains("plain text"));
+        assertEquals("plain text", MiniMessage.miniMessage().serialize(out));
+    }
+
+    @Test
+    @DisplayName("skips replacement when disabled or permission required and missing")
+    void apply_gatesOnEnabledAndPermission() {
+        EmojiReplacer replacer = new EmojiReplacer(true, true, Map.of(":star:", "★"));
+        assertEquals("a :star:", MiniMessage.miniMessage().serialize(replacer.apply(Component.text("a :star:"), false)));
+        assertEquals("a ★", MiniMessage.miniMessage().serialize(replacer.apply(Component.text("a :star:"), true)));
+
+        EmojiReplacer disabled = new EmojiReplacer(false, false, Map.of(":star:", "★"));
+        assertEquals("a :star:", MiniMessage.miniMessage().serialize(disabled.apply(Component.text("a :star:"), true)));
     }
 }

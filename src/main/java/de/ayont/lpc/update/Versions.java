@@ -1,8 +1,7 @@
 package de.ayont.lpc.update;
 
 /**
- * Pure (Bukkit-free) helpers for comparing dotted numeric version strings, kept separate from
- * {@link UpdateChecker} so the comparison logic is unit-testable without the server API.
+ * Pure version comparison helpers, supporting both dotted semver and {@code <semver>-fabric.<n>+<mc>}.
  */
 public final class Versions {
 
@@ -10,13 +9,8 @@ public final class Versions {
     }
 
     /**
-     * Compares two dotted numeric version strings. Non-numeric characters are ignored, so values
-     * like {@code 4.0.0} and {@code v4.0.0-beta} compare on their numeric components only. Missing
-     * trailing components are treated as zero ({@code 4.0} == {@code 4.0.0}).
-     *
-     * @param latest  the candidate "newer" version
-     * @param current the currently installed version
-     * @return {@code true} if {@code latest} is strictly newer than {@code current}
+     * Returns {@code true} if {@code latest} is strictly newer than {@code current}.
+     * Build metadata after {@code +} (e.g. {@code +26.3}) is ignored when comparing.
      */
     public static boolean isNewer(String latest, String current) {
         int[] a = parse(latest);
@@ -36,7 +30,9 @@ public final class Versions {
         if (version == null || version.isBlank()) {
             return new int[0];
         }
-        String[] parts = version.replaceAll("[^0-9.]", "").split("\\.");
+        int plus = version.indexOf('+');
+        String core = plus >= 0 ? version.substring(0, plus) : version;
+        String[] parts = core.split("[^0-9]+");
         int[] numbers = new int[parts.length];
         int count = 0;
         for (String part : parts) {

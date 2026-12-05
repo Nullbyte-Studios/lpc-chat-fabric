@@ -1,0 +1,31 @@
+mod.id = "lpc"
+mod.name = "LPC"
+mod.version = "4.4.0-fabric.1"
+
+deps.fabric_loader = "0.20.1"
+loomx.loom_version = "1.19-SNAPSHOT"
+deps.luckperms_api = "5.5"
+
+["1.21.1"]
+mod.mc_compat = ">=1.21 <=1.21.1"
+mod.mc_releases = ["1.21", "1.21.1"]
+deps.fabric_api = "0.116.19+1.21.1"
+deps.permissions_api = "0.3.1"
+deps.placeholder_api = "2.4.2+1.21"
+deps.adventure_fabric = "5.14.2"
+
+["1.21.11"]
+mod.mc_compat = "1.21.11"
+mod.mc_releases = ["1.21.11"]
+deps.fabric_api = "0.141.7+1.21.11"
+deps.permissions_api = "0.6.1"
+deps.placeholder_api = "2.8.2+1.21.10"
+deps.adventure_fabric = "6.8.0"
+
+["26.3"]
+mod.mc_compat = "~26.3"
+mod.mc_releases = ["26.3"]
+deps.fabric_api = "0.169.0+26.3"
+deps.permissions_api = "0.7.2"
+deps.placeholder_api = "3.2.0+26.3"
+deps.adventure_fabric = "7.2.0"

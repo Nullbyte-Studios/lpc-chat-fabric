@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "lpc-test",
+  "version": "1.0.0",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": [
+      "de.ayont.lpc.test.LPCGameTest"
+    ]
+  },
+  "mixins": [
+    "lpc-test.mixins.json"
+  ]
+}

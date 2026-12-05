@@ -1,11 +1,10 @@
 package de.ayont.lpc.chat;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -67,6 +66,15 @@ class PlayerMessagesTest {
     void render_insertionInjection_blocked() {
         Component result = PlayerMessages.render(parser, "<insertion:evil>x</insertion>", true);
         assertFalse(hasInteractiveEvent(result), "insertion injection must be blocked");
+    }
+
+    @Test
+    @DisplayName("respects allowGradients=false by treating gradient tags as literal")
+    void colorParser_noGradients_treatsGradientLiteral() {
+        MiniMessage restricted = PlayerMessages.colorParser(false);
+        Component result = PlayerMessages.render(restricted, "<gradient:red:blue>hi</gradient>", true);
+        assertTrue(MiniMessage.miniMessage().serialize(result).contains("\\<gradient:red:blue>"),
+                "gradient tag should be escaped/literal when gradients disabled");
     }
 
     @Test

@@ -6,10 +6,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Pure (Bukkit-free) text analysis used by {@link ModerationService}. Every method operates on raw
- * plaintext only and has no side effects, so the moderation rules are fully unit-testable and can
- * run safely on the async chat thread. All patterns here are constant (never built from player
- * input) to avoid ReDoS.
+ * Pure text analysis helpers for moderation checks (caps, normalization, profanity, adverts).
  */
 public final class TextChecks {
 
@@ -21,7 +18,7 @@ public final class TextChecks {
     private TextChecks() {
     }
 
-    /** @return the fraction (0..1) of letters that are uppercase; 0 when there are no letters. */
+    /** Returns the fraction (0..1) of letters that are uppercase, or 0 when there are no letters. */
     public static double uppercaseRatio(String text) {
         int letters = 0;
         int upper = 0;
@@ -37,16 +34,12 @@ public final class TextChecks {
         return letters == 0 ? 0.0 : (double) upper / letters;
     }
 
-    /** @return true if the text is long enough and its uppercase ratio exceeds the threshold. */
+    /** Returns true if {@code text} meets {@code minLength} and exceeds {@code maxRatio}. */
     public static boolean isShout(String text, int minLength, double maxRatio) {
         return text.length() >= minLength && uppercaseRatio(text) > maxRatio;
     }
 
-    /**
-     * Normalises text for fuzzy matching: lowercases, maps common leetspeak to letters, strips
-     * non-alphanumerics, and collapses runs of the same character. Used for both profanity detection
-     * and repeat detection so {@code "F U  C K!!"} and {@code "fuuuck"} normalise alike.
-     */
+    /** Normalizes text for fuzzy matching (lowercase, leetspeak fold, strip non-alphanumeric, dedup). */
     public static String normalize(String input) {
         String lower = input.toLowerCase(Locale.ROOT);
         StringBuilder sb = new StringBuilder(lower.length());
@@ -71,7 +64,7 @@ public final class TextChecks {
         return sb.toString();
     }
 
-    /** @return true if the normalised message contains any of the (already-normalised) words. */
+    /** Returns true if {@code normalizedMessage} contains any non-empty normalized word. */
     public static boolean containsAny(String normalizedMessage, Collection<String> normalizedWords) {
         for (String word : normalizedWords) {
             if (!word.isEmpty() && normalizedMessage.contains(word)) {
@@ -81,10 +74,7 @@ public final class TextChecks {
         return false;
     }
 
-    /**
-     * Masks each occurrence of a blocked word in the original text with {@code maskChar} repeated to
-     * the word's length. Matching is case-insensitive on the literal word.
-     */
+    /** Masks literal case-insensitive occurrences of {@code words} with {@code maskChar}. */
     public static String maskWords(String original, Collection<String> words, char maskChar) {
         String result = original;
         for (String word : words) {
@@ -99,32 +89,28 @@ public final class TextChecks {
         return result;
     }
 
-    /** @return true if the text contains a non-allowlisted URL (or IP, when {@code detectIp}). */
+    /** Returns true if {@code text} contains a non-allowlisted URL or (when enabled) IP address. */
     public static boolean containsAdvert(String text, boolean detectIp, Collection<String> allowlist) {
-        Matcher urlMatcher = URL.matcher(text);
-        while (urlMatcher.find()) {
-            if (!isAllowlisted(urlMatcher.group(), allowlist)) {
-                return true;
-            }
-        }
-        if (detectIp) {
-            Matcher ipMatcher = IP.matcher(text);
-            while (ipMatcher.find()) {
-                if (!isAllowlisted(ipMatcher.group(), allowlist)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return containsNonAllowlisted(URL.matcher(text), allowlist)
+                || (detectIp && containsNonAllowlisted(IP.matcher(text), allowlist));
     }
 
-    /** Replaces every non-allowlisted URL/IP with {@code replacement}. */
+    /** Replaces non-allowlisted URLs (and IPs when enabled) with {@code replacement}. */
     public static String maskAdvert(String text, boolean detectIp, Collection<String> allowlist, String replacement) {
         String result = replaceMatches(URL.matcher(text), allowlist, replacement);
         if (detectIp) {
             result = replaceMatches(IP.matcher(result), allowlist, replacement);
         }
         return result;
+    }
+
+    private static boolean containsNonAllowlisted(Matcher matcher, Collection<String> allowlist) {
+        while (matcher.find()) {
+            if (!isAllowlisted(matcher.group(), allowlist)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String replaceMatches(Matcher matcher, Collection<String> allowlist, String replacement) {
