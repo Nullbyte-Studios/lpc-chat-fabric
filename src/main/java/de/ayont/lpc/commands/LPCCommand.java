@@ -61,7 +61,10 @@ public final class LPCCommand {
     }
 
     private static int handleReload(CommandSourceStack source, LPC mod) {
-        mod.reloadAll();
+        if (!mod.reloadAll()) {
+            Compat.send(source, mini("<red>config/lpc.json could not be read; the previous config is still active. Check the server log."));
+            return 0;
+        }
         Compat.send(source, mini(mod.getConfig().reloadMessage()));
         return 1;
     }
@@ -84,6 +87,10 @@ public final class LPCCommand {
             return 0;
         }
         long duration = DurationParser.parse(rawDuration);
+        if (duration < 0) {
+            Compat.send(source, mini("<red>Invalid duration <white><d></white>. Use e.g. 30s, 10m, 2h, 1d.", "d", rawDuration));
+            return 0;
+        }
         mod.getMuteService().mute(target.getUUID(), System.currentTimeMillis(), duration);
         String suffix = duration > 0 ? " for " + rawDuration : " permanently";
         Compat.send(source, mini("<green>Muted <white><name></white>" + suffix + ".",

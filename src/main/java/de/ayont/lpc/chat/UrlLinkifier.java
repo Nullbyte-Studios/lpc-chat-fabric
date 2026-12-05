@@ -61,7 +61,7 @@ public final class UrlLinkifier {
             String href = matched.contains("://") ? matched : "https://" + matched;
             String scheme = href.substring(0, href.indexOf("://")).toLowerCase(Locale.ROOT);
 
-            if (matched.length() > maxLength || !allowedSchemes.contains(scheme)) {
+            if (matched.length() > maxLength || !allowedSchemes.contains(scheme) || !validUri(href)) {
                 return builder;
             }
 
@@ -72,5 +72,15 @@ public final class UrlLinkifier {
             }
             return link;
         }));
+    }
+
+    /** Minecraft 1.21.5+ turns open_url into a URI; a malformed one would throw while sending the chat line. */
+    private static boolean validUri(String href) {
+        try {
+            java.net.URI.create(href);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 }

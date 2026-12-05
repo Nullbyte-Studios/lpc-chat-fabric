@@ -93,9 +93,15 @@ public final class LPC implements ModInitializer {
                 server.getServerVersion(), System.getProperty("java.version"));
     }
 
-    /** Re-reads {@code config/lpc.json} and updates all services. */
-    public synchronized void reloadAll() {
+    /**
+     * Re-reads {@code config/lpc.json} and updates all services.
+     * @return false if the file could not be parsed; the previous config then stays active.
+     */
+    public synchronized boolean reloadAll() {
         LpcConfig fresh = LpcConfig.load(configFile);
+        if (!fresh.loadedFromFile()) {
+            return false;
+        }
         this.config = fresh;
         chatFormatService.reload(fresh);
         muteService.reload(fresh);
@@ -106,6 +112,7 @@ public final class LPC implements ModInitializer {
         mentionService.update(fresh.mentionsEnabled(), fresh.mentionsRequireAtSymbol(), fresh.mentionsHighlightFormat(),
                 fresh.mentionsMaxPerMessage(), fresh.mentionsActionBarText(), fresh.mentionsPingSound(),
                 fresh.mentionsPingVolume(), fresh.mentionsPingPitch());
+        return true;
     }
 
     public LpcConfig getConfig() {

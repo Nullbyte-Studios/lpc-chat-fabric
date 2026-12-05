@@ -15,6 +15,7 @@ import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.ChatVisiblity;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -36,6 +37,17 @@ public final class ChatListener {
     }
 
     private static boolean onChat(LPC mod, PlayerChatMessage message, ServerPlayer sender, ChatType.Bound params) {
+        try {
+            return format(mod, message, sender);
+        } catch (RuntimeException e) {
+            // Drop the message rather than let vanilla send it unmoderated or disconnect the sender.
+            LPC.LOGGER.error("Failed to format chat message from {}", sender.getScoreboardName(), e);
+            Compat.send(sender, MM.deserialize("<red>Your message could not be sent. Please tell an admin."));
+            return false;
+        }
+    }
+
+    private static boolean format(LPC mod, PlayerChatMessage message, ServerPlayer sender) {
         LpcConfig config = mod.getConfig();
         String worldId = Compat.dimensionId(Compat.level(sender));
         if (config.isDisabledWorld(worldId)) {
@@ -80,7 +92,14 @@ public final class ChatListener {
                 s -> Compat.expandPlaceholders(sender, s));
         rendered = ItemPlaceholder.apply(config, sender, rendered);
 
-        server.getPlayerList().broadcastSystemMessage(Compat.toNative(server, rendered), false);
+        // Sent as a system message, so honour the "Chat: Shown / Commands only / Hidden" client option ourselves.
+        net.minecraft.network.chat.Component line = Compat.toNative(server, rendered);
+        server.sendSystemMessage(line);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.getChatVisibility() == ChatVisiblity.FULL) {
+                player.sendSystemMessage(line);
+            }
+        }
         return false;
     }
 

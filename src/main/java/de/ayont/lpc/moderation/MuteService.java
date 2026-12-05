@@ -67,7 +67,7 @@ public final class MuteService {
 
     /** Temp-mutes a player; a non-positive duration mutes permanently. */
     public void mute(UUID id, long now, long durationMillis) {
-        tempMutes.put(id, durationMillis <= 0 ? Long.MAX_VALUE : now + durationMillis);
+        tempMutes.put(id, durationMillis <= 0 || durationMillis > Long.MAX_VALUE - now ? Long.MAX_VALUE : now + durationMillis);
     }
 
     public void unmute(UUID id) {

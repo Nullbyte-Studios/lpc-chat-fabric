@@ -4,7 +4,8 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "ServerPlayerCaptureMixin",
-    "ServerPacketCaptureMixin"
+    "ServerPacketCaptureMixin",
+    "ServerPlayerChatAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

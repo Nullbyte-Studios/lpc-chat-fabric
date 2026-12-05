@@ -10,7 +10,8 @@ public final class DurationParser {
     }
 
     /**
-     * Parses a duration string to milliseconds; returns {@code 0L} for blank, negative, or invalid input.
+     * Parses a duration string to milliseconds; returns {@code 0L} (permanent) for blank input and
+     * {@code -1L} for invalid, non-positive, or overflowing input.
      */
     public static long parse(String input) {
         if (input == null || input.isBlank()) {
@@ -21,21 +22,21 @@ public final class DurationParser {
         try {
             if (Character.isDigit(unit)) {
                 long seconds = Long.parseLong(trimmed);
-                return seconds > 0 ? seconds * 1000L : 0L;
+                return seconds > 0 ? Math.multiplyExact(seconds, 1000L) : -1L;
             }
             long amount = Long.parseLong(trimmed.substring(0, trimmed.length() - 1).trim());
             if (amount <= 0) {
-                return 0L;
+                return -1L;
             }
             return switch (Character.toLowerCase(unit)) {
-                case 's' -> amount * 1000L;
-                case 'm' -> amount * 60_000L;
-                case 'h' -> amount * 3_600_000L;
-                case 'd' -> amount * 86_400_000L;
-                default -> 0L;
+                case 's' -> Math.multiplyExact(amount, 1000L);
+                case 'm' -> Math.multiplyExact(amount, 60_000L);
+                case 'h' -> Math.multiplyExact(amount, 3_600_000L);
+                case 'd' -> Math.multiplyExact(amount, 86_400_000L);
+                default -> -1L;
             };
-        } catch (NumberFormatException invalid) {
-            return 0L;
+        } catch (NumberFormatException | ArithmeticException invalid) {
+            return -1L;
         }
     }
 }

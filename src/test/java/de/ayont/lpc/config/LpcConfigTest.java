@@ -70,6 +70,7 @@ class LpcConfigTest {
         LpcConfig cfg = LpcConfig.load(file);
         assertEquals(broken, Files.readString(file), "malformed file must not be overwritten");
         assertEquals("{prefix}{name}<dark_gray> »<reset> {message}", cfg.chatFormat());
+        assertFalse(cfg.loadedFromFile(), "reload must be able to tell defaults from a real file");
     }
 
     @Test
@@ -87,5 +88,6 @@ class LpcConfigTest {
         assertTrue(cfg.isDisabledWorld("THE_NETHER"));
         assertTrue(cfg.isDisabledWorld("minecraft:the_end"));
         assertFalse(cfg.isDisabledWorld("minecraft:overworld"));
+        assertTrue(cfg.loadedFromFile());
     }
 }

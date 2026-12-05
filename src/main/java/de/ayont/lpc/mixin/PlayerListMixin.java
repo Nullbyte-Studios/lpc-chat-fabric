@@ -8,12 +8,13 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.players.PlayerList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
 @Mixin(PlayerList.class)
 public abstract class PlayerListMixin {
 
-    @Redirect(
+    @WrapOperation(
             method = "placeNewPlayer",
             at = @At(
                     value = "INVOKE",
@@ -21,7 +22,8 @@ public abstract class PlayerListMixin {
             )
     )
     private void lpc$replaceJoinMessage(PlayerList list, Component message, boolean bypassHiddenChat,
+                                        Operation<Void> original,
                                         Connection connection, ServerPlayer player, CommonListenerCookie cookie) {
-        ConnectionMessages.handleJoinBroadcast(list, message, bypassHiddenChat, player);
+        ConnectionMessages.handleJoinBroadcast(list, message, bypassHiddenChat, original, player);
     }
 }

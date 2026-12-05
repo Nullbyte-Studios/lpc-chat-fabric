@@ -22,8 +22,15 @@ class DurationParserTest {
     void parse_invalidOrEmpty_returnsZero() {
         assertEquals(0L, DurationParser.parse(null));
         assertEquals(0L, DurationParser.parse("  "));
-        assertEquals(0L, DurationParser.parse("10w"));
-        assertEquals(0L, DurationParser.parse("abc"));
-        assertEquals(0L, DurationParser.parse("-5m"));
+        assertEquals(-1L, DurationParser.parse("10w"));
+        assertEquals(-1L, DurationParser.parse("abc"));
+        assertEquals(-1L, DurationParser.parse("-5m"));
+    }
+
+    @Test
+    void overflowAndZeroAreInvalidNotPermanent() {
+        assertEquals(-1L, DurationParser.parse("999999999999999d"));
+        assertEquals(-1L, DurationParser.parse("0m"));
+        assertEquals(-1L, DurationParser.parse("0"));
     }
 }

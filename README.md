@@ -41,6 +41,14 @@ Server-side MiniMessage chat formatter with LuckPerms group/track/meta formattin
 | `lpc.muted` | false | Marks a player as muted |
 | `lpc.bypass.spam` / `.repeat` / `.caps` / `.profanity` / `.advert` | op | Bypass the matching moderation filter |
 
+## Differences from the plugin
+
+- `{world}` and `disabled-worlds` use dimension IDs (`minecraft:overworld`) instead of Bukkit world names.
+- PlaceholderAPI is replaced by Fabric [Text Placeholder API](https://placeholders.pb4.eu/user/default-placeholders/): use `%player:name%` instead of `%player_name%`.
+- Formatted chat is sent as a system message. Players whose chat setting is "Hidden" or "Commands Only" don't receive it, and chat reporting/signing doesn't apply to it.
+- `/lpc reload` with a broken `config/lpc.json` keeps the previous config and logs the error.
+- `/lpc mute <player> <duration>` rejects invalid durations (e.g. `5x`) instead of muting permanently.
+
 ## Placeholders
 
 Use these placeholders in `chat-format`, `group-formats`, `track-formats`, `join-messages`, `quit-messages`, and `death-messages`:

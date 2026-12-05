@@ -36,9 +36,21 @@ public final class LpcConfig {
     );
 
     private final JsonObject root;
+    private boolean loadedFromFile = true;
 
     private LpcConfig(JsonObject root) {
         this.root = root;
+    }
+
+    private static LpcConfig fallback(JsonObject defaults) {
+        LpcConfig config = new LpcConfig(defaults);
+        config.loadedFromFile = false;
+        return config;
+    }
+
+    /** False when the file existed but could not be parsed and built-in defaults were used instead. */
+    public boolean loadedFromFile() {
+        return loadedFromFile;
     }
 
     /**
@@ -59,12 +71,12 @@ public final class LpcConfig {
             JsonElement parsed = JsonParser.parseString(raw);
             if (!parsed.isJsonObject()) {
                 LOGGER.warn("Config {} is not a JSON object; using defaults without overwriting.", file);
-                return new LpcConfig(defaults);
+                return fallback(defaults);
             }
             loaded = parsed.getAsJsonObject();
         } catch (IOException | JsonParseException ex) {
             LOGGER.warn("Could not read {}: {}; using defaults without overwriting.", file, ex.getMessage());
-            return new LpcConfig(defaults);
+            return fallback(defaults);
         }
 
         boolean changed = mergeDefaults(loaded, defaults);
@@ -634,6 +646,6 @@ public final class LpcConfig {
                 out.put(entry.getKey(), entry.getValue().getAsString());
             }
         }
-        return Map.copyOf(out);
+        return java.util.Collections.unmodifiableMap(out); // keep file order (first matching format wins)
     }
 }

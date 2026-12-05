@@ -4,6 +4,7 @@ import de.ayont.lpc.Compat;
 import de.ayont.lpc.LPC;
 import de.ayont.lpc.chat.MetaSnapshot;
 import de.ayont.lpc.config.LpcConfig;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -21,10 +22,11 @@ public final class ConnectionMessages {
     }
 
     public static void handleJoinBroadcast(PlayerList list, net.minecraft.network.chat.Component vanilla,
-                                           boolean bypassHiddenChat, ServerPlayer player) {
+                                           boolean bypassHiddenChat,
+                                           Operation<Void> original, ServerPlayer player) {
         LPC mod = LPC.getInstance();
         if (mod == null || !mod.getConfig().joinMessagesEnabled()) {
-            list.broadcastSystemMessage(vanilla, bypassHiddenChat);
+            original.call(list, vanilla, bypassHiddenChat);
             return;
         }
         LpcConfig config = mod.getConfig();
@@ -34,20 +36,22 @@ public final class ConnectionMessages {
     }
 
     public static void handleQuitBroadcast(PlayerList list, net.minecraft.network.chat.Component vanilla,
-                                           boolean bypassHiddenChat, ServerPlayer player) {
+                                           boolean bypassHiddenChat,
+                                           Operation<Void> original, ServerPlayer player) {
         LPC mod = LPC.getInstance();
         if (mod == null || !mod.getConfig().quitMessagesEnabled()) {
-            list.broadcastSystemMessage(vanilla, bypassHiddenChat);
+            original.call(list, vanilla, bypassHiddenChat);
             return;
         }
         broadcastTemplate(mod, list, player, mod.getConfig().quitMessageFormat());
     }
 
     public static void handleDeathBroadcast(PlayerList list, net.minecraft.network.chat.Component vanilla,
-                                            boolean bypassHiddenChat, ServerPlayer player) {
+                                            boolean bypassHiddenChat,
+                                           Operation<Void> original, ServerPlayer player) {
         LPC mod = LPC.getInstance();
         if (mod == null || !mod.getConfig().deathMessagesEnabled()) {
-            list.broadcastSystemMessage(vanilla, bypassHiddenChat);
+            original.call(list, vanilla, bypassHiddenChat);
             return;
         }
         LpcConfig config = mod.getConfig();

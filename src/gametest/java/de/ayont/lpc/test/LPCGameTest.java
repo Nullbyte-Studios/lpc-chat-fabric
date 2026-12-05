@@ -222,6 +222,48 @@ public class LPCGameTest {
         helper.assertTrue(TestCapture.textsFor(alice).stream().anyMatch(s -> s.contains("unmuted now")),
                 "expected unmuted chat to broadcast: " + TestCapture.textsFor(alice));
 
+        // 3b. Invalid duration is rejected instead of muting permanently
+        TestCapture.clear();
+        runCmd(helper, alice, "lpc mute test-mock-player 5x", true);
+        helper.assertTrue(TestCapture.textsFor(alice).stream().anyMatch(s -> s.contains("Invalid duration")),
+                "expected invalid duration error: " + TestCapture.textsFor(alice));
+        TestCapture.clear();
+        sendChat(helper, alice, "not muted by typo");
+        helper.assertTrue(TestCapture.textsFor(alice).stream().anyMatch(s -> s.contains("not muted by typo")),
+                "invalid duration must not mute: " + TestCapture.textsFor(alice));
+
+        // 3c. Players with chat set to Hidden / Commands only don't receive LPC chat
+        ((de.ayont.lpc.test.mixin.ServerPlayerChatAccessor) alice)
+                .lpcTest$setChatVisibility(net.minecraft.world.entity.player.ChatVisiblity.HIDDEN);
+        TestCapture.clear();
+        sendChat(helper, alice, "nobody sees this");
+        ((de.ayont.lpc.test.mixin.ServerPlayerChatAccessor) alice)
+                .lpcTest$setChatVisibility(net.minecraft.world.entity.player.ChatVisiblity.FULL);
+        helper.assertTrue(TestCapture.textsFor(alice).stream().noneMatch(s -> s.contains("nobody sees this")),
+                "chat leaked to a player with chat hidden: " + TestCapture.textsFor(alice));
+
+        // 3d. A broken file on reload keeps the previous config
+        String goodConfig;
+        try {
+            goodConfig = Files.readString(CONFIG);
+            Files.writeString(CONFIG, "{ broken");
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        TestCapture.clear();
+        runCmd(helper, alice, "lpc reload", true);
+        helper.assertTrue(TestCapture.textsFor(alice).stream().anyMatch(s -> s.contains("previous config is still active")),
+                "expected failed-reload warning: " + TestCapture.textsFor(alice));
+        TestCapture.clear();
+        sendChat(helper, alice, "after broken reload");
+        helper.assertTrue(TestCapture.textsFor(alice).stream().anyMatch(s -> s.contains("[Admin]") && s.contains("after broken reload")),
+                "group format lost after failed reload: " + TestCapture.textsFor(alice));
+        try {
+            Files.writeString(CONFIG, goodConfig);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+
         // 4. disabled-worlds leaves chat to vanilla (no [Admin] prefix)
         writeConfig(j -> {
             JsonArray disabled = new JsonArray();
